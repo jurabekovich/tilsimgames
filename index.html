@@ -1,0 +1,343 @@
+<title>TILSIM GAMES</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Inter:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  /* Layout: full-screen WebGL stage with minimal overlays; single dark museum look */
+  :root {
+    --ink: #0e0e0d; --charcoal: #1d1c1a; --ivory: #f3ede2; --marble: #faf8f4;
+    --gold: #b59a5f; --gold-soft: #d6c39a; --panel: rgba(20, 19, 17, 0.72); --line: rgba(214, 195, 154, 0.22);
+    --serif: "Cormorant Garamond", "Playfair Display", Georgia, serif;
+    --sans: "Inter", "Segoe UI", system-ui, sans-serif;
+    color-scheme: dark;
+  }
+  [hidden] { display: none !important; }
+  html, body { height: 100%; margin: 0; overflow: hidden; background: var(--ink); color: var(--ivory); font-family: var(--sans); -webkit-font-smoothing: antialiased; user-select: none; }
+  #stage { position: fixed; inset: 0; }
+  #stage canvas { display: block; outline: none; }
+  .overlay { position: fixed; inset: 0; }
+  .panel { background: var(--panel); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border: 1px solid var(--line); border-radius: 6px; }
+  .rule { height: 1px; background: linear-gradient(90deg, rgba(181,154,95,.9), rgba(181,154,95,0)); }
+  .eyebrow { font-size: 11px; text-transform: uppercase; letter-spacing: .4em; color: var(--gold); }
+  button { font-family: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+  button:focus-visible { outline: 1px solid var(--gold-soft); outline-offset: 3px; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  .fade { animation: fadeIn .45s ease-out both; }
+  @media (prefers-reduced-motion: reduce) { .fade { animation: none; } }
+  .close { font-size: 11px; text-transform: uppercase; letter-spacing: .2em; color: var(--gold); padding: 6px 0; }
+  .close:hover { color: var(--gold-soft); }
+
+  #loader { z-index: 60; display: flex; flex-direction: column; align-items: center; justify-content: center; background: var(--ink); transition: opacity .7s; text-align: center; padding: 0 16px; }
+  #loader h2 { font-family: var(--serif); font-weight: 500; font-size: 40px; margin: 10px 0 6px; color: var(--marble); }
+  #loader p { color: rgba(243,237,226,.6); font-size: 14px; margin: 0; }
+  #bar { margin-top: 30px; width: 280px; max-width: 80vw; height: 2px; background: rgba(255,255,255,.1); }
+  #barFill { height: 100%; width: 3%; background: var(--gold); transition: width .3s; }
+  #loadErr { margin-top: 20px; color: #e8ad8f; font-size: 13px; max-width: 460px; line-height: 1.5; }
+  #fader { z-index: 55; background: #000; opacity: 0; pointer-events: none; transition: opacity .35s; }
+
+  /* main menu */
+  #menu { z-index: 20; display: flex; }
+  #menu .shade { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(14,14,13,.78), rgba(14,14,13,.28) 38%, rgba(14,14,13,0) 60%); pointer-events: none; }
+  #menu .col { position: relative; display: flex; flex-direction: column; justify-content: center; padding: 0 28px 0 max(24px, 6vw); width: 100%; max-width: 560px; box-sizing: border-box; }
+  #menu h1 { font-family: var(--serif); font-weight: 500; font-size: clamp(56px, 9vw, 92px); line-height: 1; letter-spacing: .08em; margin: 14px 0 0; color: var(--marble); text-shadow: 0 4px 30px rgba(0,0,0,.5); }
+  #menu h1 sup { font-size: 30px; color: var(--gold); letter-spacing: 0; margin-left: 10px; }
+  #menu .sub { font-family: var(--serif); font-style: italic; font-size: 24px; color: rgba(243,237,226,.9); margin: 10px 0 0; text-shadow: 0 2px 12px rgba(0,0,0,.6); }
+  #menu .rule { width: 190px; margin: 26px 0; }
+  #menuNav { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+  .mi { display: flex; align-items: center; gap: 14px; padding: 8px 0; font-size: 16px; color: var(--ivory); transition: color .2s; text-align: left; text-shadow: 0 1px 8px rgba(0,0,0,.7); }
+  .mi .dash { width: 12px; height: 1px; background: var(--gold); transition: width .25s; }
+  .mi:hover { color: var(--gold-soft); }
+  .mi:hover .dash { width: 32px; }
+  .mi.primary { font-family: var(--serif); font-size: 28px; color: var(--marble); }
+  #menu .disc { margin-top: 34px; font-size: 11px; line-height: 1.6; color: rgba(243,237,226,.6); max-width: 380px; text-shadow: 0 1px 6px rgba(0,0,0,.8); }
+  #langSwitch { position: absolute; top: 22px; right: 28px; display: flex; gap: 4px; z-index: 2; }
+  .lang { padding: 5px 12px; font-size: 11px; text-transform: uppercase; letter-spacing: .2em; color: rgba(243,237,226,.75); border: 1px solid rgba(255,255,255,.15); border-radius: 2px; background: rgba(14,14,13,.4); }
+  .lang.on { color: var(--gold-soft); border-color: rgba(181,154,95,.7); }
+  #menuPanel { position: absolute; right: 5vw; top: 50%; transform: translateY(-50%); z-index: 3; }
+
+  /* sheets */
+  .sheet { width: 440px; max-width: 92vw; max-height: 84vh; overflow-y: auto; padding: 26px 28px; box-sizing: border-box; }
+  .sheet-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 8px; }
+  .sheet h2 { font-family: var(--serif); font-weight: 500; font-size: 32px; margin: 0; color: var(--marble); }
+  .row { display: flex; justify-content: space-between; align-items: center; gap: 18px; padding: 11px 0; border-bottom: 1px solid rgba(255,255,255,.06); }
+  .row > span { font-size: 13px; color: rgba(243,237,226,.75); }
+  .choices { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
+  .ch { padding: 6px 11px; font-size: 12px; border: 1px solid rgba(255,255,255,.14); color: rgba(243,237,226,.7); border-radius: 2px; }
+  .ch.on { border-color: var(--gold); background: rgba(181,154,95,.18); color: var(--gold-soft); }
+  input[type=range] { accent-color: var(--gold); width: 140px; }
+  .about p { font-size: 13px; line-height: 1.65; color: rgba(243,237,226,.8); margin: 0 0 10px; }
+  .about p.note { color: rgba(214,195,154,.95); }
+  .about h3 { font-size: 11px; text-transform: uppercase; letter-spacing: .22em; color: var(--gold); margin: 20px 0 8px; font-weight: 500; }
+  .about ul { padding: 0; margin: 0; }
+  .about li { font-size: 12px; border-left: 1px solid rgba(181,154,95,.4); padding-left: 10px; margin-bottom: 10px; list-style: none; color: rgba(243,237,226,.88); }
+  .about li small { display: block; color: rgba(243,237,226,.5); margin-top: 2px; }
+
+  /* full-screen pages: collections / timeline / map */
+  .page { z-index: 35; background: rgba(14,14,13,.92); display: flex; flex-direction: column; padding: 26px max(20px, 4vw); box-sizing: border-box; }
+  .page-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; margin-bottom: 18px; }
+  .page-head h2 { font-family: var(--serif); font-weight: 500; font-size: 40px; margin: 4px 0 0; color: var(--marble); }
+  .page-body { flex: 1; min-height: 0; overflow-y: auto; }
+  #colGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; }
+  .card { text-align: left; border: 1px solid rgba(255,255,255,.08); border-radius: 4px; overflow: hidden; background: rgba(255,255,255,.03); transition: border-color .2s, transform .2s; }
+  .card:hover { border-color: rgba(181,154,95,.6); transform: translateY(-2px); }
+  .card canvas { display: block; width: 100%; height: 150px; background: #222; }
+  .card .ct { padding: 10px 12px 12px; }
+  .card .cn { font-family: var(--serif); font-size: 20px; color: var(--marble); line-height: 1.15; }
+  .card .cm { font-size: 12px; color: rgba(243,237,226,.62); margin-top: 3px; }
+  .card .cr { font-size: 10px; text-transform: uppercase; letter-spacing: .18em; color: var(--gold); margin-top: 6px; }
+  .tl { position: relative; max-width: 760px; padding-left: 26px; border-left: 1px solid rgba(181,154,95,.4); }
+  .tl-item { position: relative; padding: 0 0 22px 10px; }
+  .tl-item::before { content: ""; position: absolute; left: -32px; top: 7px; width: 11px; height: 11px; border-radius: 50%; background: var(--ink); border: 1px solid var(--gold); }
+  .tl-year { font-family: var(--serif); font-size: 26px; color: var(--gold-soft); font-variant-numeric: tabular-nums; }
+  .tl-text { font-size: 14px; line-height: 1.6; color: rgba(243,237,226,.82); max-width: 62ch; }
+  #mapWrap { flex: 1; min-height: 0; display: flex; gap: 18px; }
+  #mapCanvasBox { flex: 1; min-width: 0; position: relative; border: 1px solid rgba(255,255,255,.08); border-radius: 4px; background: #151513; }
+  #mapCanvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #mapSide { width: 300px; max-width: 40vw; overflow-y: auto; }
+  .tabs { display: flex; gap: 4px; margin-bottom: 12px; }
+  .dest { display: block; width: 100%; text-align: left; padding: 8px 10px; font-size: 13px; border-bottom: 1px solid rgba(255,255,255,.06); color: rgba(243,237,226,.82); }
+  .dest:hover, .dest.on { color: var(--gold-soft); background: rgba(181,154,95,.08); }
+  .dest small { display: block; font-size: 11px; color: rgba(243,237,226,.45); }
+  .legend { font-size: 11px; color: rgba(243,237,226,.55); margin-top: 12px; line-height: 1.7; }
+
+  /* inspector */
+  #inspect { z-index: 40; display: flex; background: radial-gradient(circle at 35% 45%, #2a2824, #0e0e0d 70%); }
+  #inspView { flex: 1; min-width: 0; position: relative; }
+  #inspCanvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; }
+  #inspTools { position: absolute; left: 22px; bottom: 20px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  #inspHint { font-size: 12px; color: rgba(243,237,226,.6); }
+  .tool { padding: 7px 12px; font-size: 11px; text-transform: uppercase; letter-spacing: .16em; }
+  #inspClose { position: absolute; top: 18px; left: 22px; padding: 8px 14px; }
+  #inspInfo { width: 430px; max-width: 46vw; overflow-y: auto; padding: 28px 28px 40px; box-sizing: border-box; background: rgba(14,14,13,.82); border-left: 1px solid var(--line); }
+  #inspInfo h2 { font-family: var(--serif); font-weight: 500; font-size: 36px; line-height: 1.08; margin: 8px 0 4px; color: var(--marble); text-wrap: balance; }
+  #inspInfo .maker { font-family: var(--serif); font-style: italic; font-size: 20px; color: var(--gold-soft); }
+  .facts { margin: 16px 0 0; display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; font-size: 13px; }
+  .facts dt { color: rgba(243,237,226,.5); }
+  .facts dd { margin: 0; color: rgba(243,237,226,.9); }
+  .sec { margin-top: 20px; }
+  .sec h3 { font-size: 11px; text-transform: uppercase; letter-spacing: .22em; color: var(--gold); margin: 0 0 6px; font-weight: 500; }
+  .sec p, .sec li { font-size: 14px; line-height: 1.62; color: rgba(243,237,226,.85); margin: 0; }
+  .sec ul { margin: 0; padding-left: 18px; }
+  .value { border: 1px solid rgba(181,154,95,.45); background: rgba(181,154,95,.08); padding: 12px 14px; border-radius: 4px; }
+  .ph { margin-top: 20px; font-size: 11px; line-height: 1.5; color: rgba(243,237,226,.45); }
+
+  /* hud */
+  #hud { z-index: 10; pointer-events: none; }
+  #zone { position: absolute; top: 22px; left: max(24px, env(safe-area-inset-left, 0px)); max-width: 440px; }
+  #zoneName { font-family: var(--serif); font-size: 30px; line-height: 1.15; color: var(--marble); text-shadow: 0 2px 10px rgba(0,0,0,.7); }
+  #zoneDesc { font-size: 12px; color: rgba(243,237,226,.9); text-shadow: 0 1px 4px rgba(0,0,0,.9); }
+  #zone .rule { width: 96px; margin-top: 8px; }
+  #zone .approx { font-size: 10px; text-transform: uppercase; letter-spacing: .2em; color: rgba(243,237,226,.55); margin-top: 5px; text-shadow: 0 1px 4px rgba(0,0,0,.9); }
+  #hudBtns { position: absolute; top: 22px; right: max(24px, env(safe-area-inset-right, 0px)); display: flex; gap: 8px; pointer-events: auto; }
+  .hb { padding: 7px 12px; font-size: 11px; text-transform: uppercase; letter-spacing: .16em; color: rgba(243,237,226,.9); }
+  .hb:hover { color: var(--gold-soft); }
+  #prompt { position: absolute; bottom: 92px; left: 50%; transform: translateX(-50%); padding: 10px 18px; font-size: 14px; white-space: nowrap; max-width: 92vw; overflow: hidden; text-overflow: ellipsis; }
+  #prompt kbd { margin-right: 8px; }
+  #notice { position: absolute; bottom: 140px; left: 50%; transform: translateX(-50%); padding: 9px 18px; font-size: 13px; white-space: nowrap; }
+  #lookBtn { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); padding: 10px 20px; font-size: 14px; pointer-events: auto; }
+  #reticle { position: absolute; top: 50%; left: 50%; width: 6px; height: 6px; border-radius: 50%; background: rgba(243,237,226,.85); transform: translate(-50%,-50%); box-shadow: 0 0 4px rgba(0,0,0,.8); }
+  #compass { position: absolute; top: 22px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; padding: 7px 14px; font-size: 12px; }
+  #compassArrow { width: 22px; height: 22px; color: var(--gold-soft); transition: transform .1s linear; }
+  #hints { position: absolute; bottom: 22px; left: max(24px, env(safe-area-inset-left, 0px)); padding: 12px 16px; }
+  #hints .eyebrow { font-size: 10px; letter-spacing: .3em; margin-bottom: 8px; }
+  #hintGrid { display: grid; grid-template-columns: auto auto; gap: 6px 16px; align-items: center; font-size: 11px; color: rgba(243,237,226,.78); }
+  kbd { display: inline-flex; min-width: 22px; height: 22px; align-items: center; justify-content: center; padding: 0 6px; margin-right: 3px; border: 1px solid rgba(255,255,255,.25); background: rgba(255,255,255,.07); border-radius: 3px; font: 10px var(--sans); color: rgba(243,237,226,.95); box-sizing: border-box; }
+
+  #pause { z-index: 30; display: flex; align-items: center; justify-content: center; background: rgba(14,14,13,.5); backdrop-filter: blur(3px); }
+  .pbox { width: 340px; max-width: 92vw; padding: 32px; text-align: center; box-sizing: border-box; }
+  .pbox h2 { font-family: var(--serif); font-weight: 500; font-size: 40px; margin: 6px 0 18px; color: var(--marble); }
+  .pb { display: block; width: 100%; padding: 11px; margin-top: 8px; font-size: 14px; border-radius: 2px; border: 1px solid rgba(255,255,255,.16); color: rgba(243,237,226,.9); }
+  .pb.gold { background: var(--gold); color: var(--ink); border-color: var(--gold); }
+  .pb:hover { border-color: rgba(181,154,95,.8); }
+
+  #pad { position: absolute; right: max(24px, env(safe-area-inset-right, 0px)); bottom: 22px; display: grid; grid-template-areas: "tl up tr" "lt md rt" ". dn ."; grid-template-columns: repeat(3, 54px); grid-template-rows: repeat(3, 54px); gap: 6px; pointer-events: auto; touch-action: none; }
+  .pk { font-size: 20px; color: var(--ivory); border-radius: 8px; }
+  .pk.on, .pk:active { background: rgba(181,154,95,.45); color: var(--ink); }
+  #goInBtn { position: absolute; bottom: 200px; right: max(24px, env(safe-area-inset-right, 0px)); pointer-events: auto; padding: 10px 16px; font-size: 12px; color: var(--gold-soft); border-color: rgba(181,154,95,.6); }
+  #intro { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(14,14,13,.35); pointer-events: auto; }
+  #intro[hidden] { display: none !important; }
+  .ibox { width: 470px; max-width: 92vw; padding: 28px 30px; box-sizing: border-box; }
+  .ibox h2 { font-family: var(--serif); font-weight: 500; font-size: 34px; margin: 6px 0 12px; color: var(--marble); }
+  .ibox ul { margin: 0 0 18px; padding-left: 18px; }
+  .ibox li { font-size: 14px; line-height: 1.6; color: rgba(243,237,226,.9); margin-bottom: 6px; }
+  #errBox { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 70; max-width: 90vw; background: #5a1e18; color: #ffe9e0; border: 1px solid #e8ad8f; border-radius: 4px; padding: 10px 14px; font: 12px/1.5 monospace; white-space: pre-wrap; }
+  @media (max-width: 760px) {
+    #inspect { flex-direction: column; }
+    #inspInfo { width: 100%; max-width: none; height: 48%; border-left: 0; border-top: 1px solid var(--line); }
+    #mapWrap { flex-direction: column; }
+    #mapSide { width: 100%; max-width: none; height: 35%; }
+  }
+</style>
+
+<div id="stage"></div>
+<script src="js/tilsim.js"></script>
+
+<div id="loader" class="overlay">
+  <div class="eyebrow">Louvre 3D</div>
+  <h2 data-i18n="loading.title">Muzey tayyorlanmoqda</h2>
+  <p data-i18n="loading.text">Arxitektura, eksponatlar va yorug‘lik qurilmoqda…</p>
+  <div id="bar"><div id="barFill"></div></div>
+  <div id="loadErr" hidden></div>
+</div>
+<div id="fader" class="overlay"></div>
+
+<div id="menu" class="overlay" hidden>
+  <div class="shade"></div>
+  <div class="col">
+    <div class="fade">
+      <div class="eyebrow">Musée du Louvre · Paris</div>
+      <h1><span data-i18n="app.title">LUVR</span><sup>3D</sup></h1>
+      <p class="sub" data-i18n="app.subtitle"></p>
+      <div class="rule"></div>
+    </div>
+    <nav id="menuNav"></nav>
+    <p class="disc" data-i18n="app.disclaimer"></p>
+  </div>
+  <div id="langSwitch"></div>
+  <div id="menuPanel"></div>
+</div>
+
+<div id="hud" class="overlay" hidden>
+  <div id="zone" class="fade">
+    <div class="eyebrow" style="font-size:10px">Louvre · Paris</div>
+    <div id="zoneName"></div>
+    <div id="zoneDesc"></div>
+    <div class="rule"></div>
+    <div class="approx" data-i18n="hud.approx"></div>
+  </div>
+  <div id="compass" class="panel" hidden>
+    <svg id="compassArrow" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2l6 14-6-3-6 3z"/></svg>
+    <span id="compassText"></span>
+  </div>
+  <div id="hudBtns">
+    <button class="hb panel" id="mapBtn" data-i18n="hud.map"></button>
+    <button class="hb panel" id="menuBtn" data-i18n="hud.pause"></button>
+  </div>
+  <div id="notice" class="panel fade" hidden></div>
+  <div id="prompt" class="panel fade" hidden></div>
+  <button id="lookBtn" class="panel" data-i18n="hud.clickToLook" hidden></button>
+  <div id="reticle"></div>
+  <div id="hints" class="panel">
+    <div class="eyebrow" data-i18n="hud.controls"></div>
+    <div id="hintGrid"></div>
+  </div>
+  <button id="goInBtn" class="panel hb" hidden></button>
+  <div id="pad">
+    <button class="pk panel" data-key="turnL" style="grid-area:tl" aria-label="turn left">⟲</button>
+    <button class="pk panel" data-key="forward" style="grid-area:up" aria-label="forward">▲</button>
+    <button class="pk panel" data-key="turnR" style="grid-area:tr" aria-label="turn right">⟳</button>
+    <button class="pk panel" data-key="left" style="grid-area:lt" aria-label="left">◀</button>
+    <button class="pk panel" data-key="run" style="grid-area:md" aria-label="run">⇧</button>
+    <button class="pk panel" data-key="right" style="grid-area:rt" aria-label="right">▶</button>
+    <button class="pk panel" data-key="backward" style="grid-area:dn" aria-label="back">▼</button>
+  </div>
+  <div id="intro" hidden>
+    <div class="panel ibox fade">
+      <div class="eyebrow">Louvre 3D</div>
+      <h2 data-i18n="intro.title"></h2>
+      <ul>
+        <li data-i18n="intro.l1"></li>
+        <li data-i18n="intro.l2"></li>
+        <li data-i18n="intro.l3"></li>
+        <li data-i18n="intro.l4"></li>
+        <li data-i18n="intro.l5"></li>
+        <li data-i18n="intro.l6" style="color:var(--gold-soft)"></li>
+      </ul>
+      <button id="introMission" class="pb gold" data-i18n="intro.mission"></button>
+      <button id="introStart" class="pb" data-i18n="intro.free"></button>
+    </div>
+  </div>
+</div>
+<div id="errBox" hidden></div>
+
+<div id="pause" class="overlay" hidden><div id="pauseInner"></div></div>
+
+<div id="collections" class="overlay page" hidden>
+  <div class="page-head">
+    <div><div class="eyebrow">Louvre 3D</div><h2 data-i18n="menu.collections"></h2></div>
+    <button class="close" data-close data-i18n="settings.close"></button>
+  </div>
+  <div class="page-body"><div id="colGrid"></div></div>
+</div>
+
+<div id="timeline" class="overlay page" hidden>
+  <div class="page-head">
+    <div><div class="eyebrow">Louvre 3D</div><h2 data-i18n="menu.timeline"></h2></div>
+    <button class="close" data-close data-i18n="settings.close"></button>
+  </div>
+  <div class="page-body"><div class="tl" id="tlList"></div></div>
+</div>
+
+<div id="mapView" class="overlay page" hidden>
+  <div class="page-head">
+    <div><div class="eyebrow">Louvre 3D</div><h2 data-i18n="menu.map"></h2></div>
+    <button class="close" data-close data-i18n="settings.close"></button>
+  </div>
+  <div id="mapWrap">
+    <div id="mapCanvasBox"><canvas id="mapCanvas"></canvas></div>
+    <div id="mapSide">
+      <div class="tabs" id="mapTabs"></div>
+      <div id="destList"></div>
+      <div class="legend" id="mapLegend"></div>
+    </div>
+  </div>
+</div>
+
+<div id="inspect" class="overlay" hidden>
+  <div id="inspView">
+    <canvas id="inspCanvas"></canvas>
+    <button id="inspClose" class="panel close" data-close></button>
+    <div id="inspTools">
+      <button class="tool panel" id="inspReset"></button>
+      <button class="tool panel" id="inspSpin"></button>
+      <span id="inspHint"></span>
+    </div>
+  </div>
+  <div id="inspInfo"></div>
+</div>
+
+<script>
+  window.__louvreBooted = false;
+  setTimeout(function () {
+    if (!window.__louvreBooted) {
+      var e = document.getElementById('loadErr');
+      e.hidden = false;
+      e.textContent = '3D dvigatel (three.js) yuklanmadi. Internetni tekshirib, sahifani yangilang. / The 3D engine could not be loaded — check your internet connection and reload.';
+    }
+  }, 20000);
+  window.addEventListener('error', function (ev) {
+    var e = document.getElementById('loadErr');
+    if (e && document.getElementById('loader').style.display !== 'none') { e.hidden = false; e.textContent = 'Error: ' + (ev.message || ev.error) + (ev.filename ? ' (' + ev.filename.split('/').pop() + ':' + ev.lineno + ')' : ''); }
+  });
+</script>
+<script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+    }
+  }
+</script>
+<script type="module">
+  import * as THREE from 'three';
+  import { Sky } from 'three/addons/objects/Sky.js';
+  import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+  import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+  import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+  import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+  import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
+  window.THREE = THREE;
+  window.LVX = { Sky, OrbitControls, RoomEnvironment, RoundedBoxGeometry, GLTFLoader, SkeletonUtils };
+  window.__louvreBooted = true;
+  // Game code is split into plain scripts that share one global scope, loaded in order.
+  const parts = ['data-ui', 'data-exhibits', 'core', 'outside', 'interior', 'paintings', 'sculptures', 'decor', 'game', 'glb-avatar', 'quest', 'mona3d', 'horror', 'horror-extra', 'horror-revive', 'online-config', 'online', 'admin', 'chat', 'spectate', 'ui'];
+  const bar = document.getElementById('barFill');
+  (function next(i) {
+    if (i >= parts.length) { window.LV3D_BOOT(); return; }
+    const s = document.createElement('script');
+    s.src = 'js/' + parts[i] + '.js';
+    s.onload = () => { bar.style.width = Math.round(((i + 1) / parts.length) * 60) + '%'; next(i + 1); };
+    s.onerror = () => { const e = document.getElementById('loadErr'); e.hidden = false; e.textContent = 'Missing file: js/' + parts[i] + '.js'; };
+    document.body.appendChild(s);
+  })(0);
+</script>
